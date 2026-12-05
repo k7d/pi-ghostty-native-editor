@@ -43,6 +43,8 @@ Only in pi's fullscreen mode, which is the default (`tuiMode: "fullscreen"`). In
 | Triple-click | Select a line |
 | Shift+click | Extend the selection (requires `mouse-shift-capture = true` in Ghostty) |
 
+A mouse selection (drag, double-click or triple-click) is copied to the clipboard, like selections elsewhere in pi's fullscreen mode. It follows pi's `fullscreenCopyOnSelect` setting (on by default). Keyboard selections are not copied; use Cmd+C.
+
 ### Optional: Enter inserts a newline, Shift+Enter submits
 
 Off by default. When enabled, Enter inserts a newline and Shift+Enter submits, like chat apps that are built for multi-line messages. Enter still runs single-line slash commands (like `/model`) and picks the highlighted item when the autocomplete menu is open. See [Configuration](#configuration).
