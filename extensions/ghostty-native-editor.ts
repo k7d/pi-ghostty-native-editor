@@ -29,6 +29,7 @@ import {
 
 type Pos = { line: number; col: number };
 type VisualLine = { logicalLine: number; startCol: number; length: number };
+type VisualLayout = { rows: VisualLine[] } | VisualLine[];
 type Snapshot = { state: EditorState; pastes: Map<number, string>; pasteCounter: number };
 type EditorState = { lines: string[]; cursorLine: number; cursorCol: number };
 
@@ -62,8 +63,9 @@ interface Internals {
 	updateAutocomplete(): void;
 	tryTriggerAutocomplete(explicitTab?: boolean): void;
 	expandPasteMarkers(text: string): string;
-	buildVisualLineMap(width: number): VisualLine[];
-	findVisualLineAt(vls: VisualLine[], line: number, col: number): number;
+	getVisualLayout?(width: number): { rows: VisualLine[] };
+	buildVisualLineMap?(width: number): VisualLine[];
+	findCurrentVisualLine(layout: VisualLayout): number;
 	segment(text: string, mode: "grapheme" | "word"): Iterable<Intl.SegmentData>;
 }
 
@@ -364,11 +366,19 @@ export class GhosttyNativeEditor extends CustomEditor {
 
 	// ── cursor motions (shared by plain and shift variants) ────────────
 
+	// Pi 1.11 wraps the rows in a cached layout. Cursor lookup needs the original
+	// layout object on newer Pi and the bare row array on older versions.
+	private visualRows() {
+		const I = this.I;
+		const layout = I.getVisualLayout?.(I.lastWidth) ?? I.buildVisualLineMap!(I.lastWidth);
+		return { rows: Array.isArray(layout) ? layout : layout.rows, layout };
+	}
+
 	private motions(): Record<string, () => void> {
 		const I = this.I;
 		const vertical = (dir: -1 | 1) => () => {
-			const vls = I.buildVisualLineMap(I.lastWidth);
-			const cur = I.findVisualLineAt(vls, I.state.cursorLine, I.state.cursorCol);
+			const { rows: vls, layout } = this.visualRows();
+			const cur = I.findCurrentVisualLine(layout);
 			if (dir < 0 && cur === 0) this.setCursor({ line: 0, col: 0 });
 			else if (dir > 0 && cur === vls.length - 1) this.setCursor(this.docEnd());
 			else I.moveCursor(dir, 0);
@@ -573,7 +583,7 @@ export class GhosttyNativeEditor extends CustomEditor {
 	/** Map local mouse coordinates (y = 1 is the first text row) to a text position. */
 	private posAt(x: number, y: number, width: number): Pos {
 		const I = this.I;
-		const vls = I.buildVisualLineMap(I.lastWidth);
+		const { rows: vls } = this.visualRows();
 		const idx = Math.max(0, Math.min(vls.length - 1, I.scrollOffset + y - 1));
 		const vl = vls[idx]!;
 		const line = I.state.lines[vl.logicalLine] ?? "";
@@ -665,8 +675,8 @@ export class GhosttyNativeEditor extends CustomEditor {
 		if (!sel) return out;
 
 		const I = this.I;
-		const vls = I.buildVisualLineMap(I.lastWidth);
-		const cursorVl = I.findVisualLineAt(vls, I.state.cursorLine, I.state.cursorCol);
+		const { rows: vls, layout } = this.visualRows();
+		const cursorVl = I.findCurrentVisualLine(layout);
 		const paddingX = this.paddingFor(width);
 		const contentWidth = Math.max(1, width - paddingX * 2);
 		const pad = " ".repeat(paddingX);
