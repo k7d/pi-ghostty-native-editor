@@ -231,6 +231,7 @@ export class GhosttyNativeEditor extends CustomEditor {
 		keybindings: ConstructorParameters<typeof CustomEditor>[2],
 		private readonly highlight: (text: string) => string,
 		private readonly settings: Settings,
+		private readonly copyOnSelect: () => boolean = () => false,
 	) {
 		super(tui, theme, keybindings);
 		const I = this.I;
@@ -350,6 +351,11 @@ export class GhosttyNativeEditor extends CustomEditor {
 		I.preferredVisualCol = null;
 		this.anchor = null;
 		this.onChange?.(this.getText());
+	}
+
+	/** Copy a mouse selection when pi's fullscreenCopyOnSelect is on, as pi does outside the editor. */
+	private copyMouseSelection(): void {
+		if (this.copyOnSelect()) this.copy(false);
 	}
 
 	private copy(cut: boolean): void {
@@ -650,6 +656,7 @@ export class GhosttyNativeEditor extends CustomEditor {
 		if (this.dragging && event.type === "release") {
 			this.dragging = false;
 			if (!this.selection()) this.anchor = null;
+			else this.copyMouseSelection();
 			return { handled: true, render: true };
 		}
 
@@ -661,6 +668,7 @@ export class GhosttyNativeEditor extends CustomEditor {
 				this.setAnchor({ line: p.line, col: 0 });
 				this.setCursor(p.line < lines.length - 1 ? { line: p.line + 1, col: 0 } : { line: p.line, col: lines[p.line]!.length });
 			}
+			if (event.clickCount === 2 || event.clickCount === 3) this.copyMouseSelection();
 			return { handled: true, focus: true };
 		}
 
@@ -745,7 +753,8 @@ export default function (pi: ExtensionAPI) {
 				return `\x1b[7m${text}\x1b[27m`;
 			}
 		};
-		ctx.ui.setEditorComponent((tui, theme, kb) => new GhosttyNativeEditor(tui, theme, kb, highlight, settings));
+		const copyOnSelect = () => pi.getSettings().fullscreenCopyOnSelect !== false;
+		ctx.ui.setEditorComponent((tui, theme, kb) => new GhosttyNativeEditor(tui, theme, kb, highlight, settings, copyOnSelect));
 	});
 
 	const describe = () =>
